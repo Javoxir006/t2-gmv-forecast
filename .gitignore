@@ -1,0 +1,13 @@
+# secrets
+.env
+.env.*
+!.env.example
+# env / caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# local outputs
+logs/
+outputs/
+*.csv

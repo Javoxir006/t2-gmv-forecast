@@ -1,0 +1,29 @@
+team_name: team_alpha          # ml.model_runs.student_name — kerak bo'lsa o'zgartiring
+timezone: Asia/Tashkent
+
+data:
+  history_start: 2023-01-02
+  cutoff: 2026-09-27           # prognoz nuqtasi (shu kun ham kiradi)
+  horizon_start: 2026-09-28
+  horizon_end: 2026-11-22
+  horizon_weeks: 8
+
+backtest:
+  main_folds:
+    - {name: fold_2024, cutoff: 2024-09-29, start: 2024-09-30, end: 2024-11-24}
+    - {name: fold_2025, cutoff: 2025-09-28, start: 2025-09-29, end: 2025-11-23}
+  rolling:
+    every_weeks: 4
+    first_cutoff: 2025-01-05
+    last_cutoff: 2026-07-26
+
+metric:
+  w_gmv: 0.6
+  w_orders: 0.4
+  pass: 0.155
+  excellent: 0.135
+
+db:
+  statement_timeout_ms: 840000   # 14 daqiqa (limit 15)
+  max_connections: 4
+  retries: 3
