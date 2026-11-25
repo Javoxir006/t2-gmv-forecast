@@ -9,10 +9,26 @@ from pathlib import Path
 import pandas as pd
 import psycopg2
 import yaml
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")  # libpq PG* o'zgaruvchilarni o'zi o'qiydi
+
+# .env'da kalitlar PG prefiksisiz (HOST=, USER=, ...) bo'lsa ham qabul qilamiz.
+# Faqat .env faylidagi qiymatlar olinadi (OS'dagi USER/HOST emas).
+_FILE_VALS = dotenv_values(ROOT / ".env")
+_KEYS = ("HOST", "PORT", "DATABASE", "USER", "PASSWORD")
+
+
+def _conn_kwargs() -> dict:
+    import os
+
+    kw = {}
+    for k in _KEYS:
+        v = os.environ.get("PG" + k) or _FILE_VALS.get(k)
+        if v:
+            kw["dbname" if k == "DATABASE" else k.lower()] = v
+    return kw
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +46,7 @@ def connect():
     for attempt in range(1, _CFG["retries"] + 1):
         try:
             conn = psycopg2.connect(
+                **_conn_kwargs(),
                 options=f"-c statement_timeout={_CFG['statement_timeout_ms']}",
                 application_name="t2_gmv_forecast",
                 connect_timeout=20,
