@@ -1,4 +1,5 @@
-team_name: team_alpha          # ml.model_runs.student_name — kerak bo'lsa o'zgartiring
+team_name: "Mickel Jordan"     # ml.model_runs.student_name
+sandbox_prefix: mj_            # sandbox jadvallari prefiksi (boshqalarnikidan ajratish uchun)
 timezone: Asia/Tashkent
 
 data:
