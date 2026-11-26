@@ -102,3 +102,75 @@ Farq sababi: USD narxlar konvertatsiya qilinmagan (≈ −164 mln/hafta), qisman
 2. USD → UZS kursi buyurtma yaratilgan Toshkent kunidagi `fx_rates`.
 3. QA = `email_domain='qa.internal'`; evaluator ham ularni chiqaradi deb faraz qilinadi.
 4. Test haqiqati joriy kategoriya bog'lanishi bo'yicha (test davrida o'zgarish yo'q).
+
+## 3. Bosqich 2 — EDA va backtest sxemasi
+
+Kod: `src/data.py` (vitrina yuklash, kesim paytidagi ko'rinish), `src/eda.py`, `src/evaluate.py`, `src/backtest.py`.
+
+### 3.1 O'sish trendi
+| Oy | GMV, mlrd | Buyurtma | AOV, ming | YoY GMV | YoY orders |
+|---|---|---|---|---|---|
+| 2025-07 | 30.05 | 28 029 | 1 072 | — | — |
+| 2025-08 | 32.75 | 27 551 | 1 189 | — | — |
+| 2025-09 | 34.56 | 27 182 | 1 271 | +52.5% | +56.9% |
+| 2025-11 | 48.71 | 40 426 | 1 205 | +34.8% | +36.5% |
+| 2025-12 | 49.67 | 40 313 | 1 232 | +49.2% | +57.8% |
+| 2026-03 | 44.35 | 45 156 | 982 | +41.9% | +49.3% |
+| 2026-05 | 39.25 | 37 762 | 1 039 | +52.7% | +58.3% |
+| 2026-06 | 36.34 | 34 868 | 1 042 | +29.8% | +36.8% |
+
+Haftalik YoY: 2026-04/05 da +40..66%, **2026-06/07 da +25..39% gacha sekinlashgan** (L1 11 siz: +21..34%). Prognoz uchun eng so'nggi daraja va o'tgan yilgi mavsumiy shakl muhim; YoY o'sishni to'g'ridan-to'g'ri ekstrapolyatsiya qilish xavfli.
+
+### 3.2 Kategoriya ulushlari (GMV, %)
+Elektronika (1) 34–44%, Maishiy texnika (2) 17–23%, Sport (8) ~12–14%. Kiyim (3) 2026Q3 da 8.1% gacha o'sgan (yozgi sale), Avto tovarlar (11) 0.4% → 3.7% (yangi). Elektronika va Maishiy texnika ulushi 2026 da pasaymoqda. AOV kategoriyalar orasida 30 baravar farq qiladi (Oziq-ovqat ~190 ming, Elektronika ~6 mln) va kampaniyalar paytida tushadi.
+
+### 3.3 Mavsumiylik
+- Hafta ichida (GMV indeksi): Du 0.94, Se 0.95, Ch 0.96, Pa 1.03, Ju 1.02, **Sh 1.12**, Ya 0.99.
+- Yil ichida: noyabr–dekabr cho'qqi (11.11, Black Friday, Yangi yil), mart (8-mart, Ramazon, Navro'z), yoz o'rtasida pasayish va avgust–sentyabrda o'sish (2025: iyul 30.1 → avgust 32.8 → sentyabr 34.6 mlrd). Tarix faqat ~1.9 yil, ya'ni har bir mavsumiy nuqta uchun 1–2 kuzatuv.
+
+### 3.4 Kampaniyalar: uplift va pull-forward
+Usul: kampaniya kunlaridagi (hafta kuniga tuzatilgan) kunlik o'rtacha / kampaniyadan oldingi 28 kunlik kampaniyasiz kunlar o'rtachasi; post7 — tugagandan keyingi 7 kun. Barcha kategoriyalar kampaniyalari L1 lar yig'indisida. `outputs/eda_campaign_uplift.csv`.
+
+| Tur | n | Chegirma | Kun | Uplift GMV | Uplift orders | Post-7 GMV | Post-7 orders |
+|---|---|---|---|---|---|---|---|
+| flash | 25 | 0.20 | 4.2 | +21% | +51% | +2% | +2% |
+| 11.11 | 2 | 0.30 | 3 | +111% | +176% | −2% | +1% |
+| black_friday | 2 | 0.35 | 5 | +134% | +224% | +6% | +2% |
+| new_year | 2 | 0.20 | 12 | +34% | +66% | −7% | +1% |
+| summer_sale | 2 | 0.30 | 13.5 | +28% | +72% | −8% | −8% |
+| back_to_school | 1 | 0.20 | 15 | +27% | +51% | +14% | +13% |
+| march8 / navruz / ramadan | 2 / 2 / 2 | 0.15–0.25 | 5–11 | +28..44% | +50..84% | aralash (ustma-ust kampaniyalar) |
+
+Xulosalar:
+- Buyurtmalar uplift'i GMV uplift'idan ~2 baravar katta → kampaniyada AOV tushadi; GMV va orders alohida modellanadi (yoki AOV effekti alohida).
+- Flash uplift chegirma chuqurligiga bog'liq (median GMV: 10% → +16%, 30% → +50%; orders: +27% → +76%).
+- Pull-forward (kampaniyadan keyingi cho'kish) kichik: aksariyat holatda −8..+5%; aniq cho'kish yo'q. Feature sifatida "kampaniyadan keyingi hafta" qo'shiladi, lekin katta effekt kutilmaydi.
+- 11.11 2024 va 2025 da ikkalasi ham 10–12 noyabr (Yak–Se / Du–Ch), uplift barqaror (+106% / +117%). Joriy test davriga tushmaydi.
+- **Test davridagi kampaniyalar:** Flash 10-0730 (Oziq-ovqat, 20%), Flash 10-0815 (Oziq-ovqat, 30%), Maktabga 2026 (Bolalar, 08-20..09-03, 20%); bo'shliq haftada Flash 6-0715 (Uy-ro'zg'or). Bayram: 1-sentyabr Mustaqillik kuni.
+
+### 3.5 Marketing sarfi → GMV
+Bazada `marketing_spend_daily`, `marketing_plan_weekly`, `web_traffic_daily` yo'q — adstock va kanal tahlilini bajarib bo'lmaydi. Marketing ta'siri faqat `marketing_calendar` (chegirma chuqurligi, davomiylik) orqali modellanadi.
+
+### 3.6 Strategiya
+- **Haftalik model, kunlik kampaniya ma'lumoti bilan:** target va metrika haftalik; kampaniyalar kun darajasida (haftadagi kampaniya kunlari × chegirma chuqurligi, hafta kuni og'irligi bilan) haftalik feature'ga yig'iladi. Kunlik model + agregatsiya Bosqich 3 da alternativa sifatida taqqoslanadi.
+- **Target:** "oxirgi daraja"ga nisbat (log(y_{t+h} / level_t)), level = kesimgacha oxirgi 4 to'liq hafta (kampaniya effektidan tozalangan). Daraxtlar trendni ekstrapolyatsiya qila olmaydi — nisbat bu muammoni yo'qotadi.
+- **GMV to'g'ridan-to'g'ri vs orders × AOV:** kampaniyalarda AOV tushadi va kategoriyalar orasida AOV juda farq qiladi; ikkala variant Bosqich 3 backtestida solishtiriladi.
+- Yangi kategoriya (L1 11, ~7 oy tarix): o'zining yillik mavsumiyligi yo'q → umumiy (pooled) model yoki platforma mavsumiyligi.
+
+### 3.7 Backtest sxemasi
+Real test tuzilishi takrorlanadi: **kesim = dushanba** (shu kun ma'lum, hafta to'liq emas), gorizont keyingi dushanbadan **8 hafta**. Kesim paytidagi bilim: `local_date ≤ kesim`, bekor qilishlar faqat `cancel_date ≤ kesim` bo'lsa ma'lum (`src.data.daily_asof`), kampaniyalar faqat `announced_at ≤ kesim`. Haqiqat — yakuniy qiymatlar. Kalitlar — kesimdan kamida 28 kun oldin ochilgan L1 lar. Random split yo'q.
+
+TZ'dagi fold'lar (2024-09-29, 2025-09-28) bazaga mos emas (tarix 2024-09-02 dan). O'rniga:
+- `fold_2025_summer`: kesim 2025-07-14, gorizont 2025-07-21..09-14 — test davrining o'tgan yilgi analogi;
+- `fold_2026_recent`: kesim 2026-05-11, gorizont 05-18..07-12 — eng so'nggi;
+- 17 ta rolling fold (har 4 hafta, 2025-01-20..2026-04-13).
+
+### 3.8 Baseline backtestda
+| Fold | score | WAPE GMV | WAPE orders | bias GMV | MAPE GMV | WAPE jami haftalik |
+|---|---|---|---|---|---|---|
+| fold_2025_summer | 0.1556 | 0.1567 | 0.1538 | −7.0% | 0.140 | 0.095 |
+| fold_2026_recent | 0.1088 | 0.0942 | 0.1306 | +3.2% | 0.111 | 0.036 |
+| **19 fold o'rtacha** | **0.1717** | | | | | |
+| 19 fold median | 0.1593 | | | | | |
+
+Rolling o'rtacha **0.172 ≈ TZ'dagi baseline 0.17** — sxema to'g'ri. Eng yomon fold'lar kampaniya mavsumlarida (2025-09-29: 0.235, 2025-10-27: 0.291 — 11.11/Black Friday; 2025-12-22: 0.276 — yangi yildan keyingi pasayish). Ikkita "asosiy" fold o'rtachasi (0.132) aldamchi darajada past, chunki `fold_2026_recent` tinch davr; shuning uchun **asosiy qaror mezoni: 19 fold o'rtacha score + `fold_2025_summer`**.

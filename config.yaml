@@ -3,20 +3,21 @@ sandbox_prefix: mj_            # sandbox jadvallari prefiksi (boshqalarnikidan a
 timezone: Asia/Tashkent
 
 data:
-  history_start: 2023-01-02
-  cutoff: 2026-09-27           # prognoz nuqtasi (shu kun ham kiradi)
-  horizon_start: 2026-09-28
-  horizon_end: 2026-11-22
+  history_start: 2024-09-02
+  # Haqiqiy prognoz nuqtasi raw.current_round dan dinamik o'qiladi (round 2: as_of 2026-07-13,
+  # test 2026-07-20..2026-09-13, 88 kalit). TZ'dagi 2026-09-27 bazaga mos emas — REPORT §0.
   horizon_weeks: 8
+  gap_weeks: 0                 # as_of dushanba -> keyingi dushanbadan boshlanadi
 
 backtest:
+  # Kesim = dushanba (as_of analogi: shu kun ma'lum, hafta to'liq emas), gorizont keyingi dushanbadan 8 hafta
   main_folds:
-    - {name: fold_2024, cutoff: 2024-09-29, start: 2024-09-30, end: 2024-11-24}
-    - {name: fold_2025, cutoff: 2025-09-28, start: 2025-09-29, end: 2025-11-23}
+    - {name: fold_2025_summer, cutoff: 2025-07-14}   # test davrining o'tgan yilgi analogi (07-21..09-14)
+    - {name: fold_2026_recent, cutoff: 2026-05-11}   # eng so'nggi to'liq fold (05-18..07-12)
   rolling:
     every_weeks: 4
-    first_cutoff: 2025-01-05
-    last_cutoff: 2026-07-26
+    first_cutoff: 2025-01-13
+    last_cutoff: 2026-05-11
 
 metric:
   w_gmv: 0.6
