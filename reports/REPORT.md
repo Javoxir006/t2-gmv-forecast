@@ -229,3 +229,84 @@ Platforma: haftalik GMV 8.9–9.45 mlrd, o'tgan yilga nisbatan GMV +24%, orders 
 
 ### 4.7 p10/p90
 Qoldiqlar `log(y/ŷ)` kategoriya bo'yicha 10/90 kvantillari (kam kuzatuvda globalga qisqartirilgan) + kenglik masshtabi. Fold'dan tashqari (expanding, faqat oldin yakunlangan fold'lar) tekshiruvda tarix ichidagi 0.80 kalibrlash 0.736 coverage berdi (fold ichidagi xatolar korrelyatsiyasi) → tarix ichida **0.87** ga kalibrlanadi: fold'dan tashqari coverage **0.805** (barcha; p10 dan past 9.1%, p90 dan yuqori 10.5%), 0.831 (ly fold'lar), median nisbiy kenglik 0.50. `ml.category_week_forecast` da p10/p90 ustunlari yo'q — intervallar faqat CSV va lokal hisobotda.
+
+## 5. Bosqich 4 — Stsenariylar, testlar, monitoring
+
+### 5.1 Stsenariylar (`python -m src.scenarios`, `outputs/scenarios.csv`)
+TZ'dagi "marketing byudjeti −20 / 0 / +20%" va kanal samaradorligi stsenariylarini **bajarib bo'lmaydi**: bazada `marketing_spend_daily`, `marketing_plan_weekly` va `web_traffic_daily` jadvallari yo'q (§0, §3.5).
+
+O'rniga test davridagi kampaniyalar intensivligi o'zgartirildi. Faqat kesimdan keyingi kampaniyalar o'zgaradi, shuning uchun o'qitish to'plami bir xil va modellar bir marta o'qitiladi. Bazaviy stsenariy `ens_v1` bilan aniq mos keladi.
+
+| Stsenariy | 8 hafta GMV, mlrd | Δ GMV | Δ orders | Bolalar Δ GMV / orders | Oziq-ovqat Δ GMV / orders |
+|---|---|---|---|---|---|
+| Kalendar bo'yicha (bazaviy) | 73.11 | — | — | — | — |
+| Chegirma ×0.8 (≈ −20%) | 73.08 | −0.04% | −0.3% | −0.3% / −0.5% | −0.5% / −1.0% |
+| Chegirma ×1.2 (≈ +20%) | 73.22 | +0.15% | +0.8% | +1.5% / +2.7% | +1.0% / +1.9% |
+| Maktabga 2026 yo'q | 72.98 | −0.19% | −0.8% | −2.4% / −4.7% | 0 / 0 |
+| Test davrida kampaniya yo'q | 72.93 | −0.25% | −1.5% | −2.4% / −4.7% | −1.7% / −3.6% |
+
+Xulosalar:
+- Test davrida faqat kategoriyaga xos kichik kampaniyalar bor: Maktabga (Bolalar) va ikkita Flash (Oziq-ovqat). Shuning uchun platforma darajasida ta'sir 0.3% dan kam.
+- Kampaniyalar buyurtmalarga GMV dan ~2 baravar kuchliroq ta'sir qiladi (AOV tushadi). Bu EDA bilan mos (§3.4).
+- **Cheklov:** model kampaniyaga reaksiyasini EDA'dagi uplift'dan sustroq baholaydi. EDA bo'yicha Maktabga 2 hafta davomida +27% beradi, bu 8 haftada ≈ +7%; model esa +2.4% beradi. Ikki sabab bor:
+  - ETS (ensemble'da 30%) kampaniyalarga reaksiya qilmaydi;
+  - tarixda back_to_school faqat 1 marta kuzatilgan.
+- Bular korrelyatsion baholar, sababiy emas.
+
+### 5.2 Testlar (`pytest -q`, 22 test, hammasi o'tadi)
+- `tests/test_sql_definitions.py`: haqiqiy `sql/02`, `sql/03` sintetik TEMP jadvallarda bajariladi (bazada doimiy hech narsa yaratilmaydi). Tekshiriladi:
+  - cancelled chiqariladi, `' Cancelled '` kabi registr va bo'shliq farqlari bilan ham; returned qoladi;
+  - orders `line_no = 1` qatorining L1 iga yoziladi, GMV har qatorning o'z L1 iga;
+  - `(order_id, line_no)` dublikati bir marta hisoblanadi;
+  - USD × fx;
+  - QA chiqariladi;
+  - UTC yakshanba kechqurun = Toshkent dushanba (hafta chegarasi);
+  - `l1_asof` va `l1_cur` farqi.
+- `tests/test_leakage.py`:
+  - kesimdan keyingi haqiqat 50 baravar o'zgartirilsa ham feature'lar bir xil qoladi (vitrina → `daily_asof` → feature'lar);
+  - kesimdan keyin tugaydigan hafta `AssertionError` beradi;
+  - `announced_at > t0` kampaniya ko'rinmaydi;
+  - o'qitish target'lari kesimgacha tugaydi;
+  - real raund gorizonti to'g'ri;
+  - kechikkan bekor qilishlar kesim paytida qayta qo'shiladi.
+- `tests/test_submission.py`:
+  - validatsiya: qatorlar soni, takroriy kalitlar, kalitlar mos emas, NULL, manfiy qiymatlar, p10 > pred;
+  - score formulasi;
+  - intervallar tartibi va kalibrlash.
+- `tests/test_secrets.py`:
+  - `.env` kuzatilmaydi va ignore qilingan;
+  - `.env.example` qiymatlari bo'sh;
+  - parol kuzatilayotgan fayllarda va **butun git tarixida** yo'q;
+  - connection string kodga yozilmagan.
+
+Test jarayonida topilgan xato tuzatildi: gorizontda e'lon qilingan kampaniya bo'lmasa, `features.weekly_campaign` yiqilardi. Real fold'larda bu holat uchramagan, natijalar o'zgarmadi.
+
+### 5.3 Monitoring (`python -m src.monitor`, `outputs/monitor.json`)
+- **Ma'lumot:**
+  - `data_clock` va vitrinaning oxirgi kuni mosligi;
+  - oxirgi 28 kun va oldingi 84 kun solishtiriladi: kunlik buyurtmalar, bekor qilish ulushi (oxirgi 3 tsenzurali kun chiqarilgan), USD ulushi;
+  - yangi QA buyurtmalar;
+  - L1 siz qatorlar.
+  - Chegaralardan oshsa flag chiqadi. Joriy holat: flag yo'q (1 354 va 1 289 buyurtma/kun, bekor qilish 8.2% va 7.8%, USD 2.0%).
+- **Prognozlar:** `ml.model_runs` dagi faqat o'z run'larimiz uchun haqiqat paydo bo'lgan haftalarda WAPE va score hisoblanadi (`eval.score_run` chaqirilmaydi). Joriy holat: "haqiqat kutilmoqda".
+- **Run jurnali:** har `src.predict` ishga tushishi `logs/runs.jsonl` ga yoziladi. Unda vaqt, git commit, parametrlar, backtest, prognoz jami, YoY va score bo'ladi.
+
+## 6. Yakuniy natija
+
+| | Qiymat |
+|---|---|
+| Yakuniy run | **run_id = 37**, `ens_lgb_ets v1_ens_v1`, round 2, git `438deb7` |
+| `eval.score_run(37)` | **score 0.1312**, status **excellent** |
+| WAPE GMV / orders | 0.1448 / 0.1108 |
+| Bias GMV / orders | −7.8% / −5.2% (prognoz biroz past) |
+| Shu raund baseline | 0.1790; yaxshilanish **26.7%** |
+| Chegaralar (relative) | pass 0.1611, excellent 0.1468 |
+| Lokal backtest (19 fold) | 0.1316; leaderboard bilan farq 0.0004 |
+| p10/p90 | fold'dan tashqari coverage 0.805 (faqat CSV da, bazada ustun yo'q) |
+| `score_run` sarfi | 1 marta (run 37); baseline run 36 baholanmagan |
+
+Leaderboard natijasi lokal backtest bilan deyarli bir xil chiqdi. Bu backtest sxemasi va leakage nazorati to'g'ri ekanini tasdiqlaydi.
+
+Model test natijasiga qarab qayta sozlanmadi, chunki bu testga overfit bo'lardi.
+
+Keyingi yaxshilash yo'nalishi: GMV bo'yicha −8% bias. Bu 2026 yoz o'sishi sekinlashuvining kutilganidan kamligi bo'lishi mumkin. Lekin uni tuzatish faqat yangi backtest dalili bilan mumkin.
