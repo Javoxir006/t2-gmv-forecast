@@ -174,3 +174,58 @@ TZ'dagi fold'lar (2024-09-29, 2025-09-28) bazaga mos emas (tarix 2024-09-02 dan)
 | 19 fold median | 0.1593 | | | | | |
 
 Rolling o'rtacha **0.172 ≈ TZ'dagi baseline 0.17** — sxema to'g'ri. Eng yomon fold'lar kampaniya mavsumlarida (2025-09-29: 0.235, 2025-10-27: 0.291 — 11.11/Black Friday; 2025-12-22: 0.276 — yangi yildan keyingi pasayish). Ikkita "asosiy" fold o'rtachasi (0.132) aldamchi darajada past, chunki `fold_2026_recent` tinch davr; shuning uchun **asosiy qaror mezoni: 19 fold o'rtacha score + `fold_2025_summer`**.
+
+## 4. Bosqich 3 — Feature'lar va modellar
+
+Kod: `src/features.py`, `src/train.py`, `src/intervals.py`, `src/experiments.py` (tajribalar), `src/predict.py`, `src/submit.py`.
+
+### 4.1 Kesimdagi tsenzura tuzatmasi
+`data.daily_asof(cutoff, correct=True)`: oxirgi 3 kun uchun hali ro'y bermagan bekor qilishlar kutilgan qiymat bilan ayiriladi — ulush (r ≈ 8.4%) va kechikish CDF (F(0)=0.12, F(1)=0.45, F(2)=0.78, F(3)=1) faqat kesimgacha to'liq ma'lum 120 kunlik oynadan. Tekshiruv (kesim 2026-05-11): kesim kuni GMV yakuniydan +11.3% → +2.9%, kesimdan oldingi kun +10.1% → +4.9%.
+
+### 4.2 Sxema va feature'lar
+Direct multi-horizon: qator = (origin t0 — dushanba, L1, maqsad haftasi W = t0 dan keyingi 1..8-dushanba). O'qitish origin'lari: 2024-09-30 dan kesimgacha har dushanba, faqat W to'liq ma'lum bo'lganlari (`week_end ≤ kesimgacha oxirgi yakshanba`). Barcha feature'lar faqat t0 gacha (va fold kesimigacha) ma'lumotdan; kampaniyalar faqat `announced_at ≤ t0`.
+- **Daraja (base):** `cln` — oxirgi 28 kunning kampaniyasiz kunlari bo'yicha hafta-kuniga tuzatilgan o'rtacha ×7 (kampaniya pik'lari va "yozgi sale" kabi uzun kampaniyalar darajani buzmasligi uchun). Target = `log(y_W / cln)`. Naiv taqqos: 4 hafta o'rtachasi 0.171 → `cln` 0.154 (19 fold).
+- **Daraja/momentum nisbatlari:** r_prev, r13, r26, r_mom, med8/med4/cln ga nisbatlar, dushanba (t0) kuni nisbati, platforma jami oxirgi hafta nisbati, log daraja, AOV darajasi.
+- **Mavsumiylik:** woy, oy, o'tgan yilgi nisbat `y(W−52)/level(t0−52)` kategoriya va platforma bo'yicha, o'tgan yilgi kampaniya intensivligi.
+- **Kampaniyalar (W uchun):** kategoriyaga xos va barcha kategoriyalar kampaniyalari kunlari, Σ(kun × chegirma), tur bo'yicha kunlar (flash, 11.11+BF, yangi yil, bahor [8-mart/Navro'z/Ramazon], yozgi sale, maktabga), oldingi hafta intensivligi (pull-forward), daraja oynasidagi intensivlik.
+- **Bayramlar:** haftadagi bayram kunlari, hayit (Ramazon/Qurbon — siljuvchi).
+- **Yangi kategoriya:** yoshi (hafta), L1 11 uchun o'tgan yilgi nisbat yo'q → platforma nisbati.
+
+### 4.3 Modellar
+- (a) **ETS damped** (statsmodels, log, kampaniya haftalari interpolyatsiya qilingan, oxirgi 40 hafta). Prophet ishlatilmadi — 1.9 yillik tarixda yillik mavsumiylikni baholay olmaydi, vazifasi ETS bilan bir xil.
+- (b) **LightGBM** global (barcha L1), L1 loss (median → WAPE ga mos), og'irlik = daraja, 3 seed o'rtachasi; `num_leaves=15, min_child_samples=30, lr=0.03, 600 daraxt`. GMV to'g'ridan-to'g'ri (`lgbm_cln`) va orders × AOV (`lgbm_cln_aov`).
+- (c) **Ensemble** log-fazoda: 0.35·lgbm_cln + 0.35·lgbm_cln_aov + 0.30·ets.
+- Top-down (platforma × ulush) varianti: alohida sinalmadi — global LightGBM barcha L1 larni birga o'rganadi va `tot_r_prev_g`, `ly_tot_*` orqali platforma signalini oladi.
+
+### 4.4 Backtest natijalari (19 fold)
+| Model | 19 fold o'rtacha | fold_2025_summer | fold_2026_recent | 9 "ly" fold* | eng yomon | bias GMV |
+|---|---|---|---|---|---|---|
+| baseline (4 hafta o'rtacha) | 0.1714 | 0.1558 | 0.1082 | 0.1912 | 0.2916 | −1.6% |
+| naiv `cln` daraja | 0.1536 | 0.1387 | 0.1078 | 0.1721 | 0.2976 | −6.7% |
+| ETS damped | 0.1637 | 0.1434 | 0.1172 | 0.1857 | 0.2712 | −2.0% |
+| LightGBM, base = 4w o'rtacha | 0.1321 | 0.1641 | 0.1274 | 0.1280 | 0.1885 | −1.4% |
+| LightGBM, base = cln | 0.1293 | 0.1682 | 0.1245 | 0.1245 | 0.1949 | −1.9% |
+| LightGBM cln, orders × AOV | 0.1291 | 0.1729 | 0.1277 | 0.1229 | 0.1877 | −0.4% |
+| LightGBM cln + AOV (50/50) | 0.1280 | 0.1698 | 0.1257 | — | 0.1912 | |
+| **Ensemble (tanlangan)** | **0.1316** | **0.1566** | **0.1175** | 0.1321 | 0.1949 | |
+
+\* kesim ≥ 2025-09-29 bo'lgan, o'tgan yilgi ma'lumot mavjud 9 fold (real test sharoitiga eng yaqin).
+
+Tanlash asoslari: ensemble 19 fold o'rtachasida a'lo chegarasidan past (0.1316 ≤ 0.135) va LightGBM yolg'iz modellardan farqli o'laroq `fold_2025_summer` da baseline'dan yomon emas (0.157 vs 0.156; LightGBM 0.168–0.173). Sof LightGBM o'rtachada biroz yaxshiroq (0.128), lekin summer fold'da xavfliroq; test aynan yoz davri bo'lgani uchun barqarorlik tanlandi.
+
+Ablatsiyalar: woy/oy olib tashlansa 0.132 → 0.138; momentum olib tashlansa 0.134; giperparametrlar (num_leaves 7–31, 300–1200 daraxt) 0.1285–0.1301 — sezgir emas. Faqat kampaniya multiplikatori (drift feature'larisiz) 0.146.
+
+### 4.5 Xato tahlili
+- **fold_2025_summer:** kategoriyalar har xil yo'nalishda harakatlangan (haqiqat/cln: Elektronika +15%, Maishiy texnika +21%, Kiyim −20%, Uy-ro'zg'or −10%), model esa deyarli bir xil +8% qo'shgan. Sabab: o'qitish davri (2024-10..2025-07) kuchli o'sish va qishki kampaniyalar davri, o'tgan yil ma'lumoti yo'q, woy 30–37 o'qitishda uchramagan. Kiyim va Bolalar bo'yicha orders xatosi eng katta (yozgi sale darajani ko'targan va Bolalar'ga ham "o'tgan" — L2 111 bolalar kiyimi 2025-01 da Kiyim → Bolalar ko'chirilgan).
+- **Kampaniya mavsumlari:** eng yomon fold'lar 2025-09-29 (0.195) va 2025-10-27 (0.167) — 11.11/Black Friday uplift'ini va undan oldingi pasayishni (xaridorlar kutadi) to'liq ushlay olmaydi; bias −8..−10%.
+- Kategoriyalar bo'yicha absolyut xatoning asosiy qismi Elektronika va Maishiy texnikada (GMV), Bolalar va Kiyimda (orders).
+
+### 4.6 Test davri kampaniyalari (11.11 tahlili o'rniga)
+Joriy raund testiga 11.11 tushmaydi. Test davridagi kampaniyalar bo'yicha prognoz (`outputs/forecast_ens_v1.csv`), bazaviy darajaga nisbat (2026 / 2025 o'sha haftalar):
+- Bolalar (Maktabga 2026, 08-20..09-03): 08-24 haftasi **1.21** (o'tgan yil 1.20), 08-17: 1.09 (0.97), 08-31: 1.13 (1.05).
+- Kiyim (yozgi sale tugagandan keyin): 0.84–0.87 (o'tgan yil 0.62–0.83) — model pasayishni o'tgan yilgidan yumshoqroq baholaydi.
+- Oziq-ovqat (Flash 07-30, 08-15): 1.05 / 1.03.
+Platforma: haftalik GMV 8.9–9.45 mlrd, o'tgan yilga nisbatan GMV +24%, orders +42% (iyun–iyul 2026 dagi haqiqiy YoY: GMV +25..30%, orders +35..42%).
+
+### 4.7 p10/p90
+Qoldiqlar `log(y/ŷ)` kategoriya bo'yicha 10/90 kvantillari (kam kuzatuvda globalga qisqartirilgan) + kenglik masshtabi. Fold'dan tashqari (expanding, faqat oldin yakunlangan fold'lar) tekshiruvda tarix ichidagi 0.80 kalibrlash 0.736 coverage berdi (fold ichidagi xatolar korrelyatsiyasi) → tarix ichida **0.87** ga kalibrlanadi: fold'dan tashqari coverage **0.811** (barcha), 0.837 (ly fold'lar), median nisbiy kenglik 0.52. `ml.category_week_forecast` da p10/p90 ustunlari yo'q — intervallar faqat CSV va lokal hisobotda.

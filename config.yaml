@@ -25,6 +25,16 @@ metric:
   pass: 0.155
   excellent: 0.135
 
+model:
+  name: ens_lgb_ets
+  version: v1
+  base: cln                     # target = log(y / kampaniyasiz kunlik daraja×7)
+  ensemble: {lgbm_cln: 0.35, lgbm_cln_aov: 0.35, ets_damped: 0.30}   # log-fazoda og'irliklar
+  lgb: {objective: l1, learning_rate: 0.03, n_estimators: 600, num_leaves: 15, min_child_samples: 30,
+        subsample: 0.8, subsample_freq: 1, colsample_bytree: 0.8, reg_lambda: 1.0}
+  seeds: [7, 11, 23]
+  interval_target_in_sample: 0.87
+
 db:
   statement_timeout_ms: 840000   # 14 daqiqa (limit 15)
   max_connections: 4

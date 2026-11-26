@@ -80,10 +80,30 @@ def campaign_type(name: str) -> str:
     return "other"
 
 
-def daily_asof(cutoff: pd.Timestamp) -> pd.DataFrame:
+MAX_CANCEL_LAG = 3  # audit: bekor qilish buyurtmadan keyin 0..3 kun ichida
+
+
+def cancel_profile(cutoff: pd.Timestamp, window_days: int = 120) -> dict:
+    """Kesimgacha to'liq ma'lum oynadan: bekor qilish ulushi (gmv/orders) va kechikish CDF F(k)=P(lag<=k)."""
+    cutoff = pd.Timestamp(cutoff)
+    lo, hi = cutoff - pd.Timedelta(days=window_days), cutoff - pd.Timedelta(days=MAX_CANCEL_LAG + 1)
+    d = load_daily_raw()
+    d = d[(d.local_date >= lo) & (d.local_date <= hi)]
+    c = load_cancel()
+    c = c[(c.local_date >= lo) & (c.local_date <= hi) & (c.cancel_date <= cutoff)]
+    lag = (c.cancel_date - c.local_date).dt.days
+    tot_o = c.orders_cancelled_line1.sum()
+    cdf = {k: float(c.orders_cancelled_line1[lag <= k].sum() / tot_o) for k in range(MAX_CANCEL_LAG + 1)}
+    return {"r_gmv": float(c.gmv_cancelled.sum() / d.gmv_all.sum()),
+            "r_orders": float(tot_o / d.orders_all.sum()), "cdf": cdf}
+
+
+def daily_asof(cutoff: pd.Timestamp, correct: bool = True) -> pd.DataFrame:
     """Kesim paytida ma'lum bo'lgan kunlik qiymatlar (local_date <= cutoff).
 
     Bekor qilinish kuni > cutoff bo'lgan buyurtmalar kesim paytida hali "tirik" -> qo'shib qo'yiladi.
+    correct=True: oxirgi MAX_CANCEL_LAG kun uchun hali ro'y bermagan bekor qilishlar kutilgan qiymat bilan
+    ayiriladi (ulush va kechikish taqsimoti faqat kesimgacha ma'lum ma'lumotdan baholanadi).
     """
     cutoff = pd.Timestamp(cutoff)
     d = load_daily_raw()
@@ -96,6 +116,12 @@ def daily_asof(cutoff: pd.Timestamp) -> pd.DataFrame:
         d["gmv"] += d["gmv_cancelled"].fillna(0)
         d["orders"] += d["orders_cancelled_line1"].fillna(0)
         d = d.drop(columns=["gmv_cancelled", "orders_cancelled_line1"])
+    if correct:
+        p = cancel_profile(cutoff)
+        k = (cutoff - d.local_date).dt.days
+        miss = k.map(lambda x: 1 - p["cdf"].get(x, 1.0) if x < MAX_CANCEL_LAG else 0.0)
+        d["gmv"] -= d.gmv_all * p["r_gmv"] * miss
+        d["orders"] -= d.orders_all * p["r_orders"] * miss
     return d[["local_date", "l1_id", "gmv", "orders", "items"]]
 
 
