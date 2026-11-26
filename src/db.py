@@ -47,8 +47,11 @@ def connect():
         try:
             conn = psycopg2.connect(
                 **_conn_kwargs(),
-                options=f"-c statement_timeout={_CFG['statement_timeout_ms']}",
+                # parallel worker'lar server /dev/shm'ni to'ldiradi (DiskFull) — o'chiramiz
+                options=(f"-c statement_timeout={_CFG['statement_timeout_ms']}"
+                         " -c max_parallel_workers_per_gather=0"),
                 application_name="t2_gmv_forecast",
+                client_encoding="UTF8",
                 connect_timeout=20,
             )
             return conn
