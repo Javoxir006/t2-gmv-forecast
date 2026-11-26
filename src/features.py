@@ -40,7 +40,9 @@ def campaign_days_table() -> pd.DataFrame:
 
 def weekly_campaign(cd: pd.DataFrame) -> pd.DataFrame:
     """(week_start, l1_id) bo'yicha kampaniya intensivligi."""
-    cd = cd.assign(spec=~cd.all_cat)
+    if cd.empty:  # gorizontda e'lon qilingan kampaniya yo'q
+        return pd.DataFrame(columns=["week_start", "l1_id", *CAMP_COLS])
+    cd = cd.assign(spec=~cd.all_cat.astype(bool))
     cd = cd.assign(dd=cd.depth)
     g = cd.groupby(["week_start", "l1_id"])
     out = pd.DataFrame({
