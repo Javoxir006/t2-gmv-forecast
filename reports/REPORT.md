@@ -310,3 +310,106 @@ Leaderboard natijasi lokal backtest bilan deyarli bir xil chiqdi. Bu backtest sx
 Model test natijasiga qarab qayta sozlanmadi, chunki bu testga overfit bo'lardi.
 
 Keyingi yaxshilash yo'nalishi: GMV bo'yicha −8% bias. Bu 2026 yoz o'sishi sekinlashuvining kutilganidan kamligi bo'lishi mumkin. Lekin uni tuzatish faqat yangi backtest dalili bilan mumkin.
+
+## 7. 11.11 tahlili
+
+Kod: `src/analysis_extra.py` (`python -m src.analysis_extra`), natijalar: `outputs/extra_1111_*.csv`. Joriy raund testiga 11.11 tushmaydi, lekin tahlil kelgusi raundlar uchun muhim.
+
+**7.1 Platforma.** Bazaviy daraja = kampaniyadan oldingi 35..8 kunlar o'rtachasi, 11.11 kunlari hafta kuniga tuzatilgan.
+
+| | 2024 GMV | 2024 orders | 2025 GMV | 2025 orders |
+|---|---|---|---|---|
+| Oldingi hafta (11.03–11.09) | +9% | +4% | −3% | −5% |
+| **11.11 kunlari (11.10–11.12)** | **+113%** | **+170%** | **+111%** | **+167%** |
+| Keyingi hafta (11.13–11.19) | −4% | 0% | +3% | −3% |
+
+- Uplift ikki yilda deyarli bir xil: GMV ×2.1, buyurtmalar ×2.7. Effekt barqaror va oldindan bashorat qilsa bo'ladi.
+- Buyurtmalar GMV'dan kuchliroq o'sadi, ya'ni chegirma tufayli AOV ~20% tushadi.
+- Aniq "kutish" pasayishi (11.11 dan oldin) va pull-forward (keyin) yo'q: ±5% ichida, shovqin darajasida.
+
+**7.2 Kategoriyalar** (11.11 kunlari GMV uplift):
+
+| Kategoriya | 2024 | 2025 |
+|---|---|---|
+| Elektronika | +108% | +113% |
+| Maishiy texnika | +121% | +87% |
+| Sport | +90% | +109% |
+| Go'zallik | +186% | +113% |
+| Kitoblar | +161% | +71% |
+| Poyabzal | +117% | +77% |
+| Oziq-ovqat | +82% | +108% |
+| Kiyim | +51% | +85% |
+| Bolalar | +68% | +85% |
+| Uy-ro'zg'or | +70% | +70% |
+
+Kategoriya darajasida uplift yildan yilga ±40 p.p. o'zgaradi, faqat ikkita kuzatuv bor. Shuning uchun kategoriyaga xos koeffitsiyent ishonchsiz. Platforma koeffitsiyenti (×2.1) va kategoriya o'rtachasi bilan qisqartirish (shrinkage) yaxshiroq.
+
+**7.3 Modelimiz 11.11 haftasida.** 2025-11-10 haftasi ikki fold'da gorizontga tushgan:
+
+| Fold | Fakt, mlrd | Prognoz, mlrd | Xato GMV | Xato orders |
+|---|---|---|---|---|
+| roll_2025-09-29 | 12.92 | 9.82 | −24% | −28% |
+| roll_2025-10-27 | 12.92 | 10.20 | −21% | −28% |
+
+Model 11.11 haftasini ~22% kam baholaydi. Sabab: o'qitish to'plamida bitta 11.11 bor (2024), u ham tarixning boshida. Bu shu fold'larning eng katta xato manbai (§4.5).
+
+**11.11 tushadigan raund uchun tavsiya:** ikki yillik barqaror effekt asosida 11.11 kunlariga aniq multiplikator qo'shish (GMV ×2.1, orders ×2.7, hafta ichidagi ulushi bilan) yoki `c_big_days` feature'ini kunlik uplift prior bilan almashtirish.
+
+## 8. Kanal bo'yicha marketing samaradorligi
+
+Natijalar: `outputs/extra_channel_*.csv`.
+
+**Cheklov:** bazada marketing sarfi (spend), trafik va kanal byudjeti yo'q. Shu sababli ROI, ROAS, CAC va adstock'ni hisoblab bo'lmaydi. Samaradorlik mavjud ma'lumot orqali o'lchandi: kanal (`orders.channel`: app/web), kampaniya uplift'i va promo-kod.
+
+**8.1 Kanal profili** (tozalangan, bekor qilinganlarsiz):
+
+| Kanal | Buyurtmalar | GMV, mlrd | GMV ulushi | AOV, ming | Bekor qilish | Promo-kod | YoY GMV (H1 2026) | YoY orders |
+|---|---|---|---|---|---|---|---|---|
+| app | 497 852 | 576.4 | 74.9% | 1 158 | 8.4% | 6.0% | +42.8% | +51.8% |
+| web | 166 006 | 193.5 | 25.1% | 1 165 | 8.3% | 6.0% | +43.4% | +54.6% |
+
+**8.2 Kampaniyalar uplift'i kanal bo'yicha** (barcha kategoriyalar uchun kampaniyalar):
+
+| Kampaniya | Chegirma | GMV app | GMV web | Orders app | Orders web |
+|---|---|---|---|---|---|
+| 11.11 2024 | 30% | +107% | +131% | +169% | +175% |
+| Black Friday 2024 | 35% | +110% | +119% | +186% | +175% |
+| Yangi yil 2024 | 20% | +10% | +10% | +20% | +18% |
+| Navro'z 2025 | 15% | +29% | +35% | +46% | +46% |
+| Ramazon 2025 | 15% | +28% | +13% | +49% | +38% |
+| 11.11 2025 | 30% | +118% | +93% | +168% | +163% |
+| Black Friday 2025 | 35% | +112% | +125% | +167% | +169% |
+| Yangi yil 2025 | 20% | +15% | +18% | +27% | +27% |
+| Ramazon 2026 | 15% | +33% | +35% | +63% | +59% |
+| Navro'z 2026 | 15% | +23% | +19% | +50% | +46% |
+
+**8.3 Promo-kodlar:**
+- Promo-kodli buyurtmalar ulushi kampaniya kunlarida ham, oddiy kunlarda ham **6.0%**.
+- Promo-kodli va promo-kodsiz buyurtmalar AOV'i bir xil: masalan, app'da oddiy kunlarda 1 211 va 1 209 ming.
+
+Xulosalar:
+- **Kanallar orasida samaradorlik farqi yo'q.** AOV, bekor qilish, o'sish sur'ati va kampaniyalarga reaksiya app va web'da bir xil. Uplift farqlari (±20 p.p.) ishorasi kampaniyadan kampaniyaga o'zgaradi, ya'ni bu shovqin. App GMV'ning 75% ini beradi, lekin bu uning hajmi, samaradorligi emas.
+- **Kampaniyaga reaksiyani chegirma chuqurligi belgilaydi, kanal emas.** 30–35% chegirma GMV'ni ~×2.1 ga oshiradi, 15% chegirma +15..35% beradi. Uzun kampaniyalarda (Yangi yil, 12 kun) kunlik uplift past.
+- **Promo-kodlar kampaniyalar bilan bog'lanmagan** va AOV'ni o'zgartirmaydi. Ularning qo'shimcha ta'sirini bu ma'lumot bilan aniqlab bo'lmaydi.
+- **Modelga ta'siri:** kanal ulushi barqaror bo'lgani uchun kanal feature sifatida qo'shilmadi (kategoriya × hafta darajasida qo'shimcha signal yo'q). Kampaniya feature'lari kanal bo'yicha emas, umumiy holda ishlatiladi.
+
+**Byudjet stsenariylari jadvali:** §5.1. Spend bo'lmagani uchun uning o'rniga chegirma chuqurligi ×0.8 / ×1.0 / ×1.2 va kampaniyani bekor qilish stsenariylari ishlatildi.
+
+## 9. TZ talablari bilan muvofiqlik
+
+| Talab | Holat | Qayerda |
+|---|---|---|
+| `ml.model_runs` yozuvi (student_name, model_name, params, git_commit) | ✅ run 37 | §6 |
+| `ml.forecasts_weekly`, 96 qator, coverage = 1 | ✅ bazada jadval `ml.category_week_forecast`, raundda 88 kalit; `score_run` coverage = 1.0 | §0, §6 |
+| `eval.score_run` | ✅ 0.1312 (excellent); 1 marta ishlatilgan | §6 |
+| p10/p90 coverage ≈ 0.80 | ⚠️ backtest'da 0.805, lekin bazada p10/p90 ustuni yo'q, baholanmaydi | §4.7 |
+| README, sql/, src/ (features, train, predict, evaluate), config.yaml, tests/, requirements.txt | ✅ | repo |
+| REPORT: audit, feature'lar, backtest | ✅ | §1–§4 |
+| REPORT: 11.11 tahlili | ✅ | §7 |
+| REPORT: kanal bo'yicha marketing samaradorligi | ✅ spend'siz (cheklov ko'rsatilgan) | §8 |
+| REPORT: byudjet stsenariylari | ✅ kampaniya intensivligi orqali (spend yo'q) | §5.1 |
+| Yakuniy run_id | ✅ 37 | §6 |
+| Bitta buyruq `python -m src.predict --run-name ...` | ✅ (+ `--offline`) | README |
+| Parol kodda yo'q, `.env` `.gitignore` da | ✅ test bilan tekshiriladi | §5.2 |
+| Faqat vaqt bo'yicha validatsiya, test davrida faqat reja/kalendar | ✅ test bilan tekshiriladi | §3.7, §5.2 |
+| Yashirin ma'lumotga kirilmagan | ✅ `hidden` va `eval` ichiga kirilmagan | — |
