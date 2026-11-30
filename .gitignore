@@ -11,3 +11,7 @@ __pycache__/
 logs/
 outputs/
 *.csv
+
+# serverdan eksport qilingan xom ma'lumot (mijozlar ma'lumoti bor)
+T2_server_data/
+*.csv.gz

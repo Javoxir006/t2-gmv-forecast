@@ -44,6 +44,16 @@ Buyruq quyidagilarni bajaradi:
 
 `--score` bo'lmasa, `score_run` hech qachon chaqirilmaydi.
 
+### Server o'chiq bo'lsa: offline rejim
+
+```bash
+python -m src.predict --run-name ens_v1 --offline
+```
+
+Bu rejim serverdan oldindan eksport qilingan `T2_server_data/*.csv.gz` fayllaridan ishlaydi. Papka `.gitignore` da, chunki ichida mijozlar ma'lumoti bor. `sql/02` va `sql/03` dagi tozalash mantiqi `src/offline.py` da pandas'da takrorlangan. Offline natija serverdagi bilan bir xil: 88 qatorda maksimal nisbiy farq 4e-15.
+
+Offline rejimda natija faqat CSV'ga yoziladi. Bazaga yozish va `score_run` o'chirilgan.
+
 ## Boshqa buyruqlar
 
 | Buyruq | Vazifa |

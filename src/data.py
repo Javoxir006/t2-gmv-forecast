@@ -10,22 +10,27 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
+from src import offline as OFF
 from src.db import query_df
+
+# T2_OFFLINE=1 -> server o'rniga T2_server_data/*.csv.gz eksporti (src/offline.py)
 
 
 @lru_cache(maxsize=1)
 def load_daily_raw() -> pd.DataFrame:
+    if OFF.enabled():
+        return OFF.mart("mart_daily").copy()
     df = query_df("select local_date, l1_id, gmv, orders, items, gmv_all, orders_all from sandbox.mj_mart_daily")
     df["local_date"] = pd.to_datetime(df["local_date"])
-    for c in ["gmv", "gmv_all"]:
-        df[c] = df[c].astype(float)
-    for c in ["orders", "items", "orders_all"]:
+    for c in ["gmv", "gmv_all", "orders", "items", "orders_all"]:
         df[c] = df[c].astype(float)
     return df
 
 
 @lru_cache(maxsize=1)
 def load_cancel() -> pd.DataFrame:
+    if OFF.enabled():
+        return OFF.mart("mart_daily_cancel").copy()
     df = query_df("select local_date, l1_id, cancel_date, gmv_cancelled, orders_cancelled_line1 from sandbox.mj_mart_daily_cancel")
     df["local_date"] = pd.to_datetime(df["local_date"])
     df["cancel_date"] = pd.to_datetime(df["cancel_date"])
@@ -36,9 +41,14 @@ def load_cancel() -> pd.DataFrame:
 
 @lru_cache(maxsize=1)
 def load_calendar() -> pd.DataFrame:
-    df = query_df("""select m.campaign_id, m.campaign_name, m.l1_id, m.start_date, m.end_date,
-                            m.discount_depth::float8 discount_depth, m.announced_at
-                     from raw.marketing_calendar m""")
+    if OFF.enabled():
+        df = OFF.raw("marketing_calendar")[["campaign_id", "campaign_name", "l1_id", "start_date", "end_date",
+                                            "discount_depth", "announced_at"]]
+        df = df.astype({"discount_depth": float})
+    else:
+        df = query_df("""select m.campaign_id, m.campaign_name, m.l1_id, m.start_date, m.end_date,
+                                m.discount_depth::float8 discount_depth, m.announced_at
+                         from raw.marketing_calendar m""")
     for c in ["start_date", "end_date", "announced_at"]:
         df[c] = pd.to_datetime(df[c])
     df["ctype"] = df["campaign_name"].map(campaign_type)
@@ -47,26 +57,34 @@ def load_calendar() -> pd.DataFrame:
 
 @lru_cache(maxsize=1)
 def load_holidays() -> pd.DataFrame:
-    df = query_df("select holiday_date, holiday_name from raw.holidays")
+    df = OFF.raw("holidays") if OFF.enabled() else query_df("select holiday_date, holiday_name from raw.holidays")
     df["holiday_date"] = pd.to_datetime(df["holiday_date"])
     return df
 
 
 @lru_cache(maxsize=1)
 def load_l1() -> pd.DataFrame:
-    df = query_df("select l1_id, l1_name, launch_date from raw.categories_l1 order by 1")
+    if OFF.enabled():
+        df = OFF.raw("categories_l1")[["l1_id", "l1_name", "launch_date"]].sort_values("l1_id").reset_index(drop=True)
+    else:
+        df = query_df("select l1_id, l1_name, launch_date from raw.categories_l1 order by 1")
     df["launch_date"] = pd.to_datetime(df["launch_date"])
     return df
 
 
 def load_test_keys() -> pd.DataFrame:
-    df = query_df("select l1_id, week_start from raw.test_keys order by 1, 2")
+    if OFF.enabled():
+        df = OFF.raw("test_keys")[["l1_id", "week_start"]].sort_values(["l1_id", "week_start"]).reset_index(drop=True)
+    else:
+        df = query_df("select l1_id, week_start from raw.test_keys order by 1, 2")
     df["week_start"] = pd.to_datetime(df["week_start"])
     return df
 
 
 def current_round() -> dict:
-    r = query_df("select round_id, as_of, test_from, test_to, n_keys from raw.current_round").iloc[0]
+    cols = ["round_id", "as_of", "test_from", "test_to", "n_keys"]
+    r = (OFF.raw("current_round")[cols] if OFF.enabled()
+         else query_df("select round_id, as_of, test_from, test_to, n_keys from raw.current_round")).iloc[0]
     return {k: (pd.Timestamp(v) if k in ("as_of", "test_from", "test_to") else int(v)) for k, v in r.items()}
 
 

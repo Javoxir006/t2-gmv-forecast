@@ -76,12 +76,24 @@ def main():
     ap.add_argument("--score", action="store_true", help="eval.score_run chaqirish (kuniga 10 marta!)")
     ap.add_argument("--skip-marts", action="store_true", help="sandbox vitrinalarni qayta qurmaslik")
     ap.add_argument("--refresh-backtest", action="store_true", help="interval uchun backtestni qayta hisoblash")
+    ap.add_argument("--offline", action="store_true",
+                    help="server o'rniga T2_server_data/*.csv.gz eksportidan (bazaga yozmaydi, --dry-run majburiy)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config()
     t0 = time.time()
 
-    if not a.skip_marts:
+    if a.offline:
+        import os
+        from src import offline
+        os.environ["T2_OFFLINE"] = "1"
+        if a.score or not a.dry_run:
+            log.info("offline: bazaga yozish va score_run mumkin emas -> --dry-run rejimi")
+        a.dry_run, a.score = True, False
+        if not a.skip_marts:
+            offline.build_marts()
+        D.load_daily_raw.cache_clear(); D.load_cancel.cache_clear()
+    elif not a.skip_marts:
         from src.build_marts import build
         build()
         D.load_daily_raw.cache_clear(); D.load_cancel.cache_clear()
